@@ -34,12 +34,16 @@ It parses module hierarchies, scans dependency imports via AST analysis, categor
 
 ## Features
 
-- **Zero External Dependencies**: Runs entirely on Python 3.10+ standard library (`ast`, `argparse`, `json`, `html`, `re`).
+- **Zero External Dependencies**: Runs entirely on Python 3.10+ standard library (`ast`, `argparse`, `json`, `html`, `math`, `re`).
+- **AST Symbol & Call Graph**: Extracts classes, functions, line ranges, and directed `calls` relationships alongside module import edges.
+- **2-Hop Impact Analysis & Clusters**: Trace upstream callers and downstream callees (`impact`), detect connected module clusters, and flag circular dependencies.
+- **Hybrid BM25 + Call-Graph Search**: Built-in Okapi BM25 + exact symbol matching fused with Reciprocal Rank Fusion and 2-hop call-graph expansion (`query`).
+- **Ephemeral GitHub URL Scanning**: Pass a local directory or `https://github.com/owner/repo` / `gh:owner/repo` for shallow temp-clone analysis with automatic cleanup.
 - **Multiple Output Formats**:
   - **Interactive HTML**: Self-contained single-page dashboard with zoom/pan, search filtering, and module inspector panel.
   - **Standalone SVG**: Scalable vector diagram with color-coded architectural layers and routing arrows.
   - **Mermaid Flowchart**: Markdown-compatible diagram syntax ready for GitHub documentation.
-  - **Structured JSON**: Machine-readable node and edge graph schema with coupling statistics.
+  - **Structured JSON**: Machine-readable module, symbol, and call-graph schema with coupling statistics.
 - **Automated Layer Classification**: Automatically categorizes files into presentation (`CLI / UI`), business logic (`Service / Logic`), data models (`Data / Model`), core components (`Core / App`), shared utilities (`Utils / Shared`), and testing (`Test`).
 - **Architectural Health Analysis**: Identifies circular dependency cycles and surfaces hotspot modules with high incoming or outgoing couplings.
 
@@ -108,13 +112,24 @@ Top Architectural Hotspots (by incoming/outgoing couplings):
   • app.models.entities      : 5 dependents | 0 dependencies
 ```
 
+### Query Code & Trace Call-Graph Impact
+
+```bash
+# Hybrid BM25 + exact symbol + 2-hop call-graph search (local or GitHub URL)
+python3 -m archmap query /path/to/project "how does service call model"
+python3 -m archmap query https://github.com/psf/requests "Session request" --json
+
+# 2-hop upstream callers and downstream callees for any function/class
+python3 -m archmap impact /path/to/project run_service --hops 2
+```
+
 ## How It Works
 
-1. **AST AST Traversal**: `archmap` walks target directories, skipping build artifacts and virtual environments, and parses Python files into Abstract Syntax Trees.
-2. **Dependency Resolution**: It resolves `import` and `from ... import` statements against internal project modules while resolving relative module paths.
-3. **Graph Construction**: Modules become nodes categorized by heuristics; dependencies form a directed acyclic graph (DAG).
-4. **Analysis**: In-degrees, out-degrees, and Tarjan/DFS cycles are calculated to detect architectural coupling.
-5. **Rendering**: The graph is formatted into responsive vector SVG, Mermaid definitions, or a single-file zero-dependency HTML interface.
+1. **AST Traversal**: `archmap` walks target directories (or shallow-clones a GitHub URL ephemerally), skipping build artifacts and virtual environments, and parses Python files into Abstract Syntax Trees.
+2. **Dependency & Call Graph**: It resolves `import` / `from ... import` edges between modules and extracts class/function line ranges plus `ast.Call` edges (`calls`).
+3. **Hybrid Retrieval & Impact**: `query` fuses exact symbol matches and pure-Python BM25 rankings via Reciprocal Rank Fusion, then expands 2 hops across the call graph; `impact` runs bounded BFS over callers and callees.
+4. **Analysis**: In-degrees, out-degrees, connected module clusters, and DFS cycles are calculated to detect architectural coupling.
+5. **Rendering**: The graph is formatted into responsive vector SVG, Mermaid definitions, JSON, or a single-file zero-dependency HTML interface.
 
 ## Limitations
 

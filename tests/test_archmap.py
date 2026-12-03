@@ -5,9 +5,10 @@ import shutil
 import json
 from pathlib import Path
 
-from archmap.scanner import CodeScanner, scan_directory
+from archmap.scanner import CodeScanner, normalize_github_url, scan_directory
 from archmap.graph import ArchitectureGraph, Node, Edge
 from archmap.renderers import render_mermaid, render_svg, render_html
+from archmap.search import hybrid_query
 from archmap.cli import main, build_parser
 
 class TestArchmap(unittest.TestCase):
@@ -122,6 +123,42 @@ class TestArchmap(unittest.TestCase):
         rc = main(["scan", self.test_dir, "-f", "html", "-o", html_file])
         self.assertEqual(rc, 0)
         self.assertTrue(os.path.exists(html_file))
+
+        # Query & Impact commands
+        self.assertEqual(main(["query", self.test_dir, "run_service", "--json"]), 0)
+        self.assertEqual(main(["impact", self.test_dir, "run_service", "--hops", "2", "--json"]), 0)
+
+    def test_call_graph_impact_and_hybrid_query(self):
+        graph = scan_directory(self.test_dir)
+        summary = graph.summary()
+        self.assertGreaterEqual(summary["total_symbols"], 4)
+        self.assertGreaterEqual(summary["total_calls"], 1)
+        self.assertGreaterEqual(len(summary["communities"]), 1)
+
+        impact = graph.symbol_impact("run_service", hops=2)
+        self.assertTrue(any(m["id"].endswith(":run_service:3") for m in impact["matched"]))
+        self.assertTrue(any(c["name"] == "main" for c in impact["callers"]))
+
+        res = hybrid_query(graph, "where is run_service defined and called", top_k=3, graph_hops=2)
+        self.assertEqual(res["mode"], "specific")
+        names = [r["name"] for r in res["results"]]
+        self.assertIn("run_service", names)
+        self.assertIn("main", names)
+
+        overview = hybrid_query(graph, "give me an architecture overview")
+        self.assertEqual(overview["mode"], "overview")
+        self.assertIn("total_calls", overview["summary"])
+
+    def test_normalize_github_url(self):
+        self.assertEqual(
+            normalize_github_url("https://github.com/Amz34/archmap"),
+            "https://github.com/Amz34/archmap.git",
+        )
+        self.assertEqual(
+            normalize_github_url("gh:Amz34/archmap"),
+            "https://github.com/Amz34/archmap.git",
+        )
+        self.assertIsNone(normalize_github_url("/tmp/local_dir"))
 
 if __name__ == "__main__":
     unittest.main()
